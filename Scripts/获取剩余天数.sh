@@ -1,7 +1,7 @@
 #!/bin/bash
 # 查看手机上「拾影」的免费签名还剩多少天（在 WSL 内运行）。
 # 用法：bash Scripts/获取剩余天数.sh
-#       Windows 侧可直接双击 Scripts\获取剩余天数.cmd，或运行 .\Scripts\sign-ttl.sh
+#       Windows 侧可直接双击 Scripts\获取剩余天数.bat，或运行 .\Scripts\sign-ttl.sh
 # 依据：设备里的本地描述文件（LocalProvision）的 ExpirationDate（UTC，带 Z）。
 export HOME=/home/ubuntu
 export PATH="$HOME/.locl/bin:$PATH"
@@ -69,5 +69,5 @@ while IFS="	" read -r e c ttl dev app; do
   fi
 done < /tmp/prov.txt
 echo ""
-echo "重签：双击 Scripts\自动重签.cmd（或运行 .\Scripts\自动重签.ps1）"
+echo "重签：双击 Scripts\自动重签.bat（或运行 .\Scripts\自动重签.ps1）"
 echo "注意 ExpirationDate 是 UTC（带 Z），本地时间要 +8 小时。"

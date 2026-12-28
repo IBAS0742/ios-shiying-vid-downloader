@@ -30,11 +30,11 @@ desktop.ini
 !/Scripts/render-doc-images.py
 !/Scripts/resign.ps1
 !/Scripts/自动重签.ps1
-!/Scripts/自动重签.cmd
+!/Scripts/自动重签.bat
 !/Scripts/ressign.sh
 !/Scripts/resign-go.sh
 !/Scripts/dev-drive.py
 !/Scripts/chk-after-resign.sh
 !/Scripts/sign-ttl.sh
 !/Scripts/获取剩余天数.sh
-!/Scripts/获取剩余天数.cmd
+!/Scripts/获取剩余天数.bat

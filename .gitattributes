@@ -9,3 +9,4 @@
 *.md text eol=lf
 *.js text eol=lf
 *.png binary
+*.bat text eol=crlf

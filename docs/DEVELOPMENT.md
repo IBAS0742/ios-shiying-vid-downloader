@@ -343,7 +343,7 @@ Windows 侧一个入口：
 .\Scripts\resign.ps1 -Force        # 苹果开发者服务体检不过也照跑
 ```
 
-中文入口（推荐日常使用）：双击 `Scripts\自动重签.cmd`（等价于 `Scripts\自动重签.ps1`），旧的 `Scripts\resign.ps1` 保留为兼容别名；查剩余天数双击 `Scripts\获取剩余天数.cmd`（等价于 `Scripts\sign-ttl.sh` / `Scripts\获取剩余天数.sh`）。
+中文入口（推荐日常使用）：双击 `Scripts\自动重签.bat`（等价于 `Scripts\自动重签.ps1`），旧的 `Scripts\resign.ps1` 保留为兼容别名；查剩余天数双击 `Scripts\获取剩余天数.bat`（等价于 `Scripts\sign-ttl.sh` / `Scripts\获取剩余天数.sh`）。
 
 出口（代理）按这个顺序取：`-Proxy` > 环境变量 `SHIYING_XTL_PROXY` > 自动探测
 `<网关>:7890,7897,10808,8080,1080,2080`（可用 `SHIYING_PROXY_PORTS` 覆盖）。WSL 网关每次重启都可能变，脚本会自己读默认路由。

@@ -233,7 +233,7 @@ if (($out -notmatch "RESIGN_GO_EXIT") -and ($out -match "===== DONE ====")) { $d
 if ($done -eq 1) {
   Write-Output "== 重签完成 =="
   Write-Output "截图证据: $PROJ\Shiying\testdata\resign-after.png"
-  Write-Output "查剩余天数: .\Scripts\获取剩余天数.cmd（或 wsl.exe -d $picked -- bash -lc `"bash /mnt/e/projects/xcodes/xcode-videos/Scripts/sign-ttl.sh`"）"
+  Write-Output "查剩余天数: .\Scripts\获取剩余天数.bat（或 wsl.exe -d $picked -- bash -lc `"bash /mnt/e/projects/xcodes/xcode-videos/Scripts/sign-ttl.sh`"）"
   exit 0
 }
 
