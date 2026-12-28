@@ -9,3 +9,32 @@ desktop.ini
 # Editor folders
 .idea/
 .vscode/
+
+# Local tooling, ACL reports, build output and extracted app payloads
+/.acl-report/
+/.build/
+/.memsearch/
+/.mimocode/
+/Payload/
+/Shiying/fw-*.txt
+/Shiying/proxy-fix.txt
+/Shiying/svc-restart.txt
+/Shiying/usbipd.txt
+
+# Device automation scripts: only curated, secret-free entries are tracked.
+# Everything else in Scripts/ (auth probes with accounts/passwords, device IDs,
+# proxy dumps and one-off debugging scripts) stays local.
+/Scripts/*
+!/Scripts/build-ipa.sh
+!/Scripts/device.sh
+!/Scripts/render-doc-images.py
+!/Scripts/resign.ps1
+!/Scripts/自动重签.ps1
+!/Scripts/自动重签.cmd
+!/Scripts/ressign.sh
+!/Scripts/resign-go.sh
+!/Scripts/dev-drive.py
+!/Scripts/chk-after-resign.sh
+!/Scripts/sign-ttl.sh
+!/Scripts/获取剩余天数.sh
+!/Scripts/获取剩余天数.cmd

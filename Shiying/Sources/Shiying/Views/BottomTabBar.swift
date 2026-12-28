@@ -3,6 +3,7 @@ import SwiftUI
 enum AppTab {
     case youtube
     case telegram
+    case custom
     case downloads
     case trash
 }
@@ -16,8 +17,9 @@ struct BottomTabBar: View {
         HStack(spacing: 4) {
             tabButton(.youtube, title: "Y", icon: "play.rectangle.fill", label: "YouTube")
             tabButton(.telegram, title: "T", icon: "paperplane.fill", label: "Telegram")
+            tabButton(.custom, title: "C", icon: "link.badge.plus", label: "自定义")
             tabButton(.downloads, title: "D", icon: "arrow.down.circle.fill", label: "正在下载", badge: downloadCount)
-            tabButton(.trash, title: "废纸篓", icon: "trash", label: "废纸篓", badge: trashCount)
+            tabButton(.trash, title: "", icon: "trash", label: "废纸篓", badge: trashCount)
         }
         .padding(5)
         .background(

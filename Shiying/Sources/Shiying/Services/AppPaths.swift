@@ -24,6 +24,14 @@ enum AppPaths {
         return directory(for: id).appendingPathComponent("media-\(kind).\(ext)")
     }
 
+    static func hlsPlaylistURL(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("media.m3u8")
+    }
+
+    static func hlsSegmentsDirectory(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("segments", isDirectory: true)
+    }
+
     static func thumbnailURL(for id: UUID) -> URL {
         directory(for: id).appendingPathComponent("thumbnail.jpg")
     }

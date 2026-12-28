@@ -32,7 +32,7 @@ struct AddLinkView: View {
                     }
                 }
 
-                Text("粘贴 YouTube 视频 / 播放列表，或 Telegram 公开频道 / 帖子链接。")
+                Text("粘贴 YouTube 视频 / 播放列表、Telegram 公开链接，或 m3u8 / 直链视频地址（如 .mp4）。")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondary)
                     .lineSpacing(2)
@@ -81,7 +81,7 @@ struct AddLinkView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 10) {
-                    TextField("https://youtube.com/... 或 https://t.me/...", text: $text, axis: .vertical)
+                    TextField("https://... 支持 m3u8 / .mp4 直链", text: $text, axis: .vertical)
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.text)
                         .lineLimit(2...4)

@@ -676,6 +676,7 @@ struct PlayerScreen: View {
     @ObservedObject var store: AppStore
     @ObservedObject var session: PlaybackSession
     @ObservedObject private var model: PlayerViewModel
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var currentItem: VideoItem
     @State private var isAdvancing = false
@@ -806,11 +807,22 @@ struct PlayerScreen: View {
         }
         .onChange(of: session.request?.id) { _, _ in
             guard let request = session.request else { return }
+            // Switching to another video keeps the outgoing progress.
+            savePlaybackPositionIfNeeded()
             currentItem = request.item
+            lastSavedPosition = 0
             isAdvancing = false
             model.prepareForNextItem()
             showControls()
             Task { await startPlayback(request.item) }
+        }
+        .onChange(of: model.currentTime) { _, time in
+            saveProgressIfDue(time)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                savePlaybackPositionIfNeeded()
+            }
         }
         .onChange(of: model.isPiPActive) { _, active in
             if active {
@@ -823,6 +835,7 @@ struct PlayerScreen: View {
             } else {
                 hideTask?.cancel()
                 controlsVisible = true
+                savePlaybackPositionIfNeeded()
             }
         }
         .onDisappear {
@@ -1135,14 +1148,17 @@ struct PlayerScreen: View {
 
     private func startPlayback(_ item: VideoItem) async {
         guard isActive else { return }
-        await model.load(item: item, resumeAt: displayItem.playbackPosition) {
+        let resumeAt = displayItem.playbackPosition
+        lastSavedPosition = resumeAt
+        await model.load(item: item, resumeAt: resumeAt) {
         } onFinished: {
             handlePlaybackFinished()
         }
     }
 
     private func handlePlaybackFinished() {
-        store.savePlaybackPosition(itemID: currentItem.id, position: model.duration)
+        lastSavedPosition = 0
+        store.completePlayback(itemID: currentItem.id)
         guard isActive else { return }
         guard !isAdvancing else { return }
         guard let next = nextPlayableItem else {
@@ -1183,8 +1199,21 @@ struct PlayerScreen: View {
         return nil
     }
 
+    /// Persists the resume point roughly every few seconds of playback so
+    /// switching videos, minimizing, or leaving the app rarely loses more than
+    /// a handful of seconds.
+    private func saveProgressIfDue(_ time: Double) {
+        guard isActive, !model.isLoading, model.duration > 0 else { return }
+        guard time > 0.5, time < model.duration - 0.8 else { return }
+        guard abs(time - lastSavedPosition) >= 5 else { return }
+        lastSavedPosition = time
+        store.savePlaybackPosition(itemID: currentItem.id, position: time)
+    }
+
     private func savePlaybackPositionIfNeeded() {
-        guard model.currentTime > 0.5 else { return }
+        guard !model.isLoading, model.currentTime > 0.5 else { return }
+        guard model.duration <= 0 || model.currentTime < model.duration - 0.8 else { return }
+        lastSavedPosition = model.currentTime
         store.savePlaybackPosition(itemID: currentItem.id, position: model.currentTime)
     }
 

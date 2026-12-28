@@ -121,6 +121,8 @@ final class AppStore: ObservableObject {
             customTitle = youtubePageTitle
         case .telegram:
             customTitle = telegramPageTitle
+        case .custom:
+            customTitle = ""
         }
         return customTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? source.title
@@ -181,6 +183,8 @@ final class AppStore: ObservableObject {
             return autoDeleteYouTubeAfterPlayback
         case .telegram:
             return autoDeleteTelegramAfterPlayback
+        case .custom:
+            return false
         }
     }
 
@@ -346,6 +350,49 @@ final class AppStore: ObservableObject {
         return .added(item)
     }
 
+    @discardableResult
+    func addCustomLink(_ rawURL: String) -> AddResult {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), CustomLink.isCustomMediaURL(url) else {
+            return .invalid
+        }
+
+        let videoID = CustomLink.videoID(for: url)
+        if let existing = items.first(where: { $0.videoID == videoID }) {
+            let message: String
+            if existing.isTrashed {
+                message = "这个视频已在废纸篓，已跳过重复下载"
+            } else if existing.status == .downloading || existing.status == .resolving || existing.status == .retrying {
+                message = "这个视频已在下载队列中"
+            } else if existing.status == .failed {
+                message = "这个视频已在片库中，点按可重试"
+            } else {
+                message = "这个视频已在片库中"
+            }
+            showToast(text: message, icon: "checkmark.circle")
+            return .duplicate(existing)
+        }
+
+        let filename = (url.lastPathComponent as NSString).deletingPathExtension
+        let title = filename.isEmpty ? "自定义视频" : filename
+        var item = VideoItem(
+            videoID: videoID,
+            sourceURL: url.absoluteString,
+            title: title,
+            source: .custom,
+            directMediaURL: url.absoluteString
+        )
+        item.isHLS = CustomLink.isHLS(url)
+
+        items.insert(item, at: 0)
+        save()
+        AppPaths.createDirectory(for: item.id)
+        showToast(text: "已加入下载队列", icon: "arrow.down.circle.fill")
+        NotificationService.requestAuthorizationIfNeeded()
+        pumpDownloadQueue()
+        return .added(item)
+    }
+
     func handleIncomingURL(_ url: URL) {
         guard url.scheme?.lowercased() == "shiyin" else { return }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
@@ -422,11 +469,21 @@ final class AppStore: ObservableObject {
                 case .invalid(let message):
                     lastError = message
                 }
+            } else if CustomLink.isCustomMediaURL(url) {
+                handledCount += 1
+                switch addCustomLink(url.absoluteString) {
+                case .added:
+                    addedCount += 1
+                case .duplicate:
+                    sawDuplicate = true
+                case .invalid:
+                    lastError = "无法识别这个视频链接"
+                }
             }
         }
 
         if handledCount == 0 {
-            return .invalid("目前支持 YouTube 视频/播放列表和 Telegram 公开频道/帖子")
+            return .invalid("目前支持 YouTube 视频/播放列表、Telegram 公开链接，以及 m3u8 / 直链视频地址")
         }
         if addedCount > 0 {
             return .success(count: addedCount)
@@ -856,6 +913,11 @@ final class AppStore: ObservableObject {
             return
         }
 
+        if items[index].source == .custom {
+            await beginCustomDownload(itemID: itemID)
+            return
+        }
+
         items[index].status = .resolving
         items[index].errorMessage = nil
         save()
@@ -954,6 +1016,86 @@ final class AppStore: ObservableObject {
                 scheduleAutoRetry(itemID: itemID, reason: error.localizedDescription)
             }
         }
+    }
+
+    private func beginCustomDownload(itemID: UUID) async {
+        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
+        guard !items[index].isTrashed else { return }
+
+        guard !downloadsPaused else {
+            items[index].status = .queued
+            items[index].errorMessage = nil
+            save()
+            return
+        }
+
+        guard let raw = items[index].directMediaURL,
+              let url = URL(string: raw) else {
+            items[index].status = .failed
+            items[index].errorMessage = "视频链接无效"
+            save()
+            pumpDownloadQueue()
+            return
+        }
+
+        items[index].status = .downloading
+        items[index].hasSeparateAudio = false
+        items[index].errorMessage = nil
+        save()
+
+        kindProgress[itemID] = [:]
+        progress[itemID] = 0
+        AppPaths.createDirectory(for: itemID)
+
+        if CustomLink.isHLS(url) {
+            items[index].isHLS = true
+            save()
+            do {
+                let duration = try await CustomVideoService.downloadHLS(playlistURL: url, itemID: itemID) { [weak self] value in
+                    self?.progress[itemID] = value
+                }
+                completeCustomHLS(itemID: itemID, duration: duration)
+            } catch {
+                guard let fresh = items.firstIndex(where: { $0.id == itemID }) else { return }
+                items[fresh].status = .failed
+                items[fresh].errorMessage = error.localizedDescription
+                clearSpeed(id: itemID)
+                save()
+                pumpDownloadQueue()
+                showToast(text: "下载失败：\(error.localizedDescription)", icon: "exclamationmark.triangle.fill")
+            }
+        } else {
+            DownloadManager.shared.start(itemID: itemID, videoURL: url, audioURL: nil, segments: 1)
+            AppLog.info("custom direct download started")
+            showToast(text: "开始下载视频", icon: "arrow.down.circle.fill")
+        }
+    }
+
+    private func completeCustomHLS(itemID: UUID, duration: Double) {
+        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
+        let segmentsDir = AppPaths.hlsSegmentsDirectory(for: itemID)
+        var size: Int64 = 0
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: segmentsDir.path) {
+            for name in files {
+                let url = segmentsDir.appendingPathComponent(name)
+                if let value = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    size += Int64(value)
+                }
+            }
+        }
+        items[index].duration = duration
+        items[index].fileSize = size
+        items[index].status = .ready
+        items[index].errorMessage = nil
+        items[index].retryCount = 0
+        kindProgress[itemID] = nil
+        progress[itemID] = nil
+        clearSpeed(id: itemID)
+        save()
+        NotificationService.notifyDownloadFinished(title: items[index].title, itemID: itemID)
+        pumpDownloadQueue()
+        showToast(text: "下载完成，可以离线播放了", icon: "checkmark.circle.fill")
+        AppLog.info("hls download finished title=\(items[index].title) duration=\(Int(duration))s")
     }
 
     private func beginTelegramDownload(itemID: UUID) async {
@@ -1425,28 +1567,42 @@ final class AppStore: ObservableObject {
 
     // MARK: - Trash
 
-    func markPlayed(itemID: UUID) {
-        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
-        guard items[index].status == .ready, !items[index].isTrashed else { return }
-        items[index].playedAt = Date()
-        save()
-    }
-
     func savePlaybackPosition(itemID: UUID, position: Double) {
-        guard let index = items.firstIndex(where: { $0.id == itemID }), position.isFinite else { return }
-        items[index].playbackPosition = max(0, position)
+        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
+        guard !items[index].isTrashed, position.isFinite else { return }
+        // Treat positions at the very end as "not started" so a replay begins
+        // from the top instead of resuming on the end frame.
+        let duration = items[index].duration
+        let nearEnd = duration > 0 && position >= duration - 0.8
+        items[index].playbackPosition = nearEnd ? 0 : max(0, position)
         save()
     }
 
-    func movePlayedToTrash(itemID: UUID) {
-        guard let index = items.firstIndex(where: { $0.id == itemID }), !items[index].isTrashed else { return }
+    /// Marks a video as finished. The resume position is cleared, and sources
+    /// configured to clean up after playback move the item to the trash.
+    @discardableResult
+    func completePlayback(itemID: UUID) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == itemID }), !items[index].isTrashed else {
+            return false
+        }
+        let source = items[index].source
+        items[index].playbackPosition = 0
+        items[index].playedAt = Date()
+
+        guard autoDeletesAfterPlayback(for: source) else {
+            save()
+            AppLog.info("playback finished, kept in library item=\(itemID) source=\(source.rawValue)")
+            return false
+        }
+
         let now = Date()
-        items[index].playedAt = now
         items[index].isTrashed = true
         items[index].trashedAt = now
         items[index].deleteAfter = Calendar.current.date(byAdding: .day, value: Self.trashRetentionDays, to: now)
         save()
+        AppLog.info("playback finished, moved to trash item=\(itemID) source=\(source.rawValue)")
         showToast(text: "已移到废纸篓，7 天后自动清理", icon: "clock.arrow.circlepath")
+        return true
     }
 
     func moveToTrash(itemID: UUID) {
@@ -1721,6 +1877,18 @@ final class AppStore: ObservableObject {
         save()
         AppLog.info("test clone created id=\(newID) title=\(clone.title)")
         return clone
+    }
+
+    func purgeTestClones() {
+        let targets = items.filter { $0.videoID.hasSuffix("-autoplay-test") }
+        guard !targets.isEmpty else { return }
+        for item in targets {
+            AppPaths.removeDirectory(for: item.id)
+        }
+        let ids = Set(targets.map(\.id))
+        items.removeAll { ids.contains($0.id) }
+        save()
+        AppLog.info("test clones removed count=\(targets.count)")
     }
 
     func cleanupTestArtifacts() {

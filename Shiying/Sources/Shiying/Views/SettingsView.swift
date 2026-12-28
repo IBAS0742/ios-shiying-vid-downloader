@@ -412,7 +412,7 @@ struct SettingsView: View {
     private var playbackCleanupSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel(title: "播放后自动清理")
-            Text("默认开启。开启后，视频播放时会移入废纸篓，并在 7 天后自动删除；关闭后，之后播放的视频会一直保留在片库中。两个列表互不影响。")
+            Text("默认开启。开启后，视频播放结束（自然播完或点「下一个」）时会移入废纸篓，并在 7 天后自动删除；播放过程中会一直留在片库中。关闭后，之后播放的视频会一直保留在片库中。两个列表互不影响。")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)
                 .lineSpacing(2)

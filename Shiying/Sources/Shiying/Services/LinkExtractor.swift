@@ -51,5 +51,6 @@ enum LinkExtractor {
         YouTubeLink.videoID(from: url) != nil
             || YouTubeLink.isPlaylistLink(url)
             || TelegramLink.parse(url) != nil
+            || CustomLink.isCustomMediaURL(url)
     }
 }

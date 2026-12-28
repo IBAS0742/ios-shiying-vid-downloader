@@ -36,6 +36,16 @@ struct RootView: View {
                     }
                     .transition(.opacity)
 
+                case .custom:
+                    SourceGroupView(store: store, source: .custom) {
+                        showAdd = true
+                    } onPlay: { item in
+                        playback.start(item: item, queue: store.playbackQueue(for: item))
+                    } onSettings: {
+                        showSettings = true
+                    }
+                    .transition(.opacity)
+
                 case .downloads:
                     DownloadsView(store: store)
                         .transition(.opacity)
@@ -95,6 +105,9 @@ struct RootView: View {
             }
             if env["SHIYING_TEST_CLEANUP"] == "1" {
                 store.cleanupTestArtifacts()
+            }
+            if env["SHIYING_TEST_PURGE_CLONE"] == "1" {
+                store.purgeTestClones()
             }
             if env["SHIYING_TEST_RESET_ALL"] == "1" {
                 store.removeAllItemsForTesting()

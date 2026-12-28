@@ -24,6 +24,9 @@ struct VideoItem: Identifiable, Codable, Equatable {
     var status: Status
     var errorMessage: String?
     var hasSeparateAudio: Bool
+    /// True when this item was downloaded from an HLS (m3u8) stream; its
+    /// `videoFileURL` then points to a local m3u8 referencing local segments.
+    var isHLS: Bool
     var fileSize: Int64
     var isTrashed: Bool
     var playedAt: Date?
@@ -64,6 +67,7 @@ struct VideoItem: Identifiable, Codable, Equatable {
         self.status = .queued
         self.errorMessage = nil
         self.hasSeparateAudio = false
+        self.isHLS = false
         self.fileSize = 0
         self.isTrashed = false
         self.playedAt = nil
@@ -83,7 +87,7 @@ struct VideoItem: Identifiable, Codable, Equatable {
     }
 
     var videoFileURL: URL {
-        AppPaths.mediaURL(for: id, kind: "video")
+        isHLS ? AppPaths.hlsPlaylistURL(for: id) : AppPaths.mediaURL(for: id, kind: "video")
     }
 
     var audioFileURL: URL {
@@ -134,6 +138,7 @@ struct VideoItem: Identifiable, Codable, Equatable {
         case status
         case errorMessage
         case hasSeparateAudio
+        case isHLS
         case fileSize
         case isTrashed
         case playedAt
@@ -162,6 +167,7 @@ struct VideoItem: Identifiable, Codable, Equatable {
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .failed
         errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage)
         hasSeparateAudio = try container.decodeIfPresent(Bool.self, forKey: .hasSeparateAudio) ?? false
+        isHLS = try container.decodeIfPresent(Bool.self, forKey: .isHLS) ?? false
         fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize) ?? 0
         isTrashed = try container.decodeIfPresent(Bool.self, forKey: .isTrashed) ?? false
         playedAt = try container.decodeIfPresent(Date.self, forKey: .playedAt)

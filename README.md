@@ -1,6 +1,6 @@
 # 拾影 Shiying
 
-**把 YouTube 和 Telegram 的视频收进手机，离线播放。**
+**把 YouTube、Telegram 和直链视频收进手机，离线播放。**
 
 一个 iOS 17+ 的 SwiftUI 视频下载与管理 App。深色玻璃界面，无账号、无服务端、无统计上报，片库与视频全部保存在本机。
 
@@ -27,7 +27,8 @@
 - **YouTube 单条视频 / 播放列表**：解析标题、封面、时长与可用画质；音视频分离的流会在播放时自动合成。
 - **Telegram 公开帖子 / 频道**：支持 `t.me/...` 链接。网页预览只提供约 20MB 以内的文件；更大的视频可在 App 内登录后通过 TDLib 直接下载。
 - **Telegram 扫码登录**：填写自己的 `api_id` / `api_hash`，用已登录 Telegram 的手机扫码；支持两步验证密码。二维码可分享到电脑，再用同一台手机扫描。
-- **三种入口**：App 内粘贴链接、剪贴板自动识别、系统分享面板的「拾影」扩展。
+- **直链 / HLS**：粘贴 http(s) 视频直链（`.mp4` / `.mov` / `.m4v` / `.ts` / `.mkv` / `.webm`）或 HLS 播放列表（`.m3u8`）。m3u8 会自动选最高码率的清晰度、逐个下载分片并生成本地离线播放列表；暂不支持 AES-128 加密流。
+- **三种入口**：App 内粘贴链接、剪贴板自动识别、系统分享面板的「拾影」扩展（分享面板目前识别 YouTube 与 Telegram 链接，直链请在 App 内添加）。
 
 ### 下载
 
@@ -39,10 +40,11 @@
 
 ### 片库与播放
 
-- **按来源分组**：YouTube（Y）与 Telegram（T）分开浏览、分开连播，支持手动排序；设置中可分别自定义两页标题。
+- **按来源分组**：YouTube（Y）、Telegram（T）与自定义直链（C）分开浏览、分开连播，支持手动排序；Y / T 两页标题可在设置中自定义。
 - **左滑删除**：滑到行宽约 45% 松手即可删除；废纸篓中右滑恢复。
-- **废纸篓**：点迷你条「下一个」或手动左滑删除的视频保留 7 天，可批量恢复 / 彻底删除 / 一键清空。
+- **废纸篓**：视频播放结束（自然播完或点迷你条「下一个」）或手动左滑删除后进入废纸篓，保留 7 天，可批量恢复 / 彻底删除 / 一键清空。播放过程中视频一直留在片库中；自定义（C）分组不会自动清理，只有手动删除才会进入废纸篓。
 - **播放器**：本地文件播放、画中画；手指在画面左右滑动快进 / 快退，也可拖动进度条，另有 ±10 秒按钮。
+- **断点续播**：播放中每几秒记录一次进度，切换视频、最小化或重新打开 App 都会从上次位置继续。
 - **迷你播放条**：播放页左上角向下收起，或在画面中间下拉，都会把播放器缩成标签栏上方的进度条，继续刷片库或看下载进度；迷条带播放/暂停、下一个、关闭按钮，点标题恢复全屏。边框用呼吸光表示状态：播放淡绿、暂停淡红。
 - **横屏**：播放页右上角的旋转按钮可在横屏 / 竖屏之间切换；横屏时在画面中间下拉会退回竖屏，横屏视频不用开画中画也能满屏观看。
 - **倍速**：全局 0.5×–4×；播放时长按画面可临时再加速 0.5×，松手恢复。
@@ -110,8 +112,8 @@ bash Scripts/device.sh logs        # 尝试通过 USB 拉取 shiying.log
 bash Scripts/device.sh logstream   # 实时系统日志（syslog live -m Shiying）
 ```
 
-> 部分 iOS 26 + 免费签名环境不允许 `house_arrest` 读取 App 容器（`apps pull` 报 `InstallationLookupFailed`）。
-> 这时用 App 内的 **设置 → 诊断 → 导出运行日志**，不影响 App 功能。
+> 部分 iOS 26 + 免费签名环境不允许 `house_arrest` 以 `--documents` 方式读取 App 容器（`apps pull` 报 `InstallationLookupFailed`）。
+> 这时可以尝试直接拉取完整容器路径（如 `Library/Application Support/Shiying/library.json`，详见 DEVELOPMENT 5.4）；若仍不可用，用 App 内的 **设置 → 诊断 → 导出运行日志**，不影响 App 功能。
 
 完整的设备连接、签名、日志抓取和排障步骤见 **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**。
 
@@ -127,7 +129,7 @@ Telegram 会话数据库与文件缓存位于 App 沙盒的 `Telegram/` 目录�
 
 ## 使用教程
 
-完整的图文教程（导入、下载队列、播放、倍速、废纸篓、Telegram 登录与访问密码、常见问题）见 **[docs/USAGE.md](docs/USAGE.md)**。
+完整的图文教程（导入、下载队列、播放、倍速、直链与 m3u8、废纸篓、Telegram 登录与访问密码、常见问题）见 **[docs/USAGE.md](docs/USAGE.md)**。
 
 <p align="center">
   <img src="docs/images/settings.png" width="32%" alt="设置：下载画质与播放速度" />
@@ -169,6 +171,7 @@ Telegram 会话数据库与文件缓存位于 App 沙盒的 `Telegram/` 目录�
 
 - **UI**：SwiftUI + `ObservableObject`。`AppStore` 是唯一状态源，负责片库、队列、废纸篓、重试与持久化；`RootView` 只负责 Tab 与场景切换。
 - **YouTube**：内置 [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit) 解析播放器信息，`YouTubeService` 选择 MP4/H.264 流（最高 1080p），必要时同时下载视频与音频。下载走 `DownloadManager` 的后台 `URLSession`，支持按 `Range` 分片、断点续传和失败回退。
+- **直链 / HLS**：`CustomLink` 识别直链与 m3u8；`CustomVideoService` 解析主播放列表、按 `BANDWIDTH` 选择清晰度、下载全部分片并重写成 `media.m3u8`，由 AVPlayer 直接离线播放；普通直链仍走 `DownloadManager`。
 - **Telegram**：`TelegramService` 先解析公开网页预览；超出限制时由 `TelegramSession`（TDLibKit）下载原文件。访问密码与演示视图由 `TelegramAccessPassword` / `TelegramAccessGate` 管理。
 - **后台保活**：`BackgroundDownloadKeeper` 在退到后台且有下载任务时播放 1 秒静音循环并持有 `beginBackgroundTask`，让 TDLib 与解析流程继续运行。
 - **播放**：`PlaybackAssetBuilder` 用 `AVMutableComposition` 合成分离的音视频轨；`PlayerScreen` 负责画中画、倍速、长按加速与连播。
@@ -193,6 +196,7 @@ Telegram 会话数据库与文件缓存位于 App 沙盒的 `Telegram/` 目录�
 ## 已知限制
 
 - 只下载 iPhone 原生播放稳定的 **MP4 / H.264，最高 1080p**；1440p / 4K 通常是 VP9 / AV1，未纳入。
+- m3u8 暂不支持 **AES-128 加密**的分片；分片按顺序逐个下载，不享受 YouTube 的多连接加速。
 - YouTube 的 `googlevideo` 域名在部分网络下不可达，需要自行解决网络环境；App 不内置代理服务。
 - Telegram 大文件必须先在 App 内完成扫码登录。
 - 后台下载受 iOS 调度限制，极长时间后台仍可能被暂停，回到 App 后会继续。

@@ -35,6 +35,7 @@ final class PlaybackSession: ObservableObject {
 
     func updateCurrentItem(_ item: VideoItem) {
         currentItem = item
+        UserDefaults.standard.set(item.id.uuidString, forKey: Self.savedItemKey)
         model.invalidatePendingLoad()
     }
 
@@ -52,10 +53,21 @@ final class PlaybackSession: ObservableObject {
 
     func playNext(using store: AppStore) {
         guard let request, let currentItem,
-              let index = request.queue.firstIndex(where: { $0.id == currentItem.id }),
-              index + 1 < request.queue.count else { return }
-        let next = request.queue[index + 1]
-        store.movePlayedToTrash(itemID: currentItem.id)
+              let index = request.queue.firstIndex(where: { $0.id == currentItem.id }) else { return }
+
+        var next: VideoItem?
+        for candidate in request.queue.dropFirst(index + 1) {
+            if let fresh = store.items.first(where: { $0.id == candidate.id }),
+               fresh.isPlayable, !fresh.isTrashed {
+                next = fresh
+                break
+            }
+        }
+        guard let next else { return }
+
+        // Tapping "next" counts as finishing the current video.
+        store.completePlayback(itemID: currentItem.id)
+        model.prepareForNextItem()
         startNext(item: next, queue: request.queue)
     }
 
