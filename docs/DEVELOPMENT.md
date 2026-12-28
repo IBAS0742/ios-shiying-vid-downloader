@@ -338,15 +338,14 @@ Windows 侧一个入口：
 .\Scripts\resign.ps1               # 体检 + 编译 + 签名 + 安装 + 校验 + 启动 + 截图
 .\Scripts\resign.ps1 -CheckOnly    # 只体检（wsl / 网关 / 设备 / xtool / pmd3 / 镜像），不动手机
 .\Scripts\resign.ps1 -Distro ubuntu2404ai   # 手工指定 WSL 分发
-.\Scripts\resign.ps1 -Proxy 172.19.48.1:7890  # 指定 xtool 出口（host:port，不带协议前缀）
-.\Scripts\resign.ps1 -NoProxy      # 不走代理
+.\Scripts\resign.ps1 -Proxy <网关>:<端口>  # 显式指定 xtool 出口（host:port，不带协议前缀；一般不需要）
+.\Scripts\resign.ps1 -NoProxy      # 兼容旧参数（默认就是直连）
 .\Scripts\resign.ps1 -Force        # 苹果开发者服务体检不过也照跑
 ```
 
 中文入口（推荐日常使用）：双击 `Scripts\自动重签.bat`（等价于 `Scripts\自动重签.ps1`），旧的 `Scripts\resign.ps1` 保留为兼容别名；查剩余天数双击 `Scripts\获取剩余天数.bat`（等价于 `Scripts\sign-ttl.sh` / `Scripts\获取剩余天数.sh`）。
 
-出口（代理）按这个顺序取：`-Proxy` > 环境变量 `SHIYING_XTL_PROXY` > 自动探测
-`<网关>:7890,7897,10808,8080,1080,2080`（可用 `SHIYING_PROXY_PORTS` 覆盖）。WSL 网关每次重启都可能变，脚本会自己读默认路由。
+出口（代理）默认**直连**（由 Clash TUN 在系统层接管）：只有显式传 `-Proxy` 或设置环境变量 `SHIYING_XTL_PROXY` 时才设 `XTL_HTTP_PROXY`，否则一律不设。不再自动探测本机代理端口——探测到 `7890` 会把设备注册（`POST /v1/devices`）引到 HTTP 代理口，报 `handshakeFailed (EOF during handshake)`。WSL 网关每次重启都可能变，脚本会自己读默认路由。
 注意 xtool 只认 `XTL_HTTP_PROXY`，值是 `host:port`；写成 `http://` 或 `socks5h://` 会被当主机名报 `UnknownHost`。
 
 > **代理软件归用户管**：排查 Apple 通道/网络时，**不要重启、关闭或热重载用户的 Clash / Clash Verge 等代理软件**（包括通过 `verge-mihomo` 命名管道 `PUT /configs` 重载配置），也不要改 TUN、路由或系统代理设置。只做只读探测；出口不对就用 `-Proxy` 指定，或让用户自己处理代理。
@@ -384,7 +383,7 @@ Scripts/resign.ps1            Windows 侧入口：挑 WSL 分发、体检、展�
 - `xtool auth login -m password` 报 `POST https://gsa.apple.com/grandslam/GsService2 failed: HTTP 503` 是 xtool 1.24.0 的已知上游问题（[#523](https://github.com/xtool-org/xtool/issues/523)、[#538](https://github.com/xtool-org/xtool/issues/538)），不是 Apple 账号或 Clash 的问题。
 - 两个要点：**登录/签名时不要设 `XTL_HTTP_PROXY=...:7890`**（WSL 经这个口到 `gsa.apple.com` 会 TLS handshake EOF），走 Clash TUN 直连；另外默认 anisette 服务器 `mac-ani.jkcoxson.com` 的 `client_info` 会让 Apple 边缘回 503。
 - 本地绕过（已实施）：把 WSL 里的 xtool AppImage 解包到 `/home/ubuntu/squashfs-root`，将 `squashfs-root/usr/bin/xtool` 内的 `mac-ani.jkcoxson.com` 原地替换为等长的 `new.ani.sidestore.io`；原 AppImage 备份在 `/home/ubuntu/.locl/bin/xtool.appimage.bak`，`/home/ubuntu/.locl/bin/xtool` 现在是执行 `squashfs-root/AppRun` 的包装脚本。恢复：把备份拷回 `xtool`。
-- 重签用 `.\Scripts\resign.ps1 -NoProxy`。首次 provisioning 偶尔会报 `409 ... There are no current IOS devices on this team matching the provided device IDs`，这是设备注册传播延迟，重跑一次即可。
+- 重签直接双击 `Scripts\自动重签.bat`（默认直连，不需要再传 `-NoProxy`）；不要用 `-Proxy` 指向 7890。`dev-drive.py` 检测到 `handshakeFailed` / `EOF during handshake` 等握手错误后会留 15 秒收尾并提前结束，不再干等 2400 秒超时。首次 provisioning 偶尔会报 `409 ... There are no current IOS devices on this team matching the provided device IDs`，这是设备注册传播延迟，重跑一次即可。
 
 ---
 

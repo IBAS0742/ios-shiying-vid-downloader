@@ -3,8 +3,8 @@
 #   .\自动重签.ps1                     体检 -> 找 WSL 分发 -> 编译+签名+安装 -> 校验+启动+截图
 #   .\自动重签.ps1 -CheckOnly          只体检（wsl / 网关 / 设备 / xtool / pmd3 / 镜像 / Apple 通道），不动手机
 #   .\自动重签.ps1 -Distro xxx         强制指定 WSL 分发名（默认自动挑装了 xtool 的那个）
-#   .\自动重签.ps1 -Proxy 172.19.48.1:7890   指定出口（默认自动探测，见下面 PORTS）
-#   .\自动重签.ps1 -NoProxy            不用出口，直连
+#   .\自动重签.ps1 -Proxy <网关>:<端口>   显式指定 xtool 出口（默认直连；别填 7890 这类代理口，握手会 EOF）
+#   .\自动重签.ps1 -NoProxy            兼容旧参数（默认就是直连，可省略）
 #   .\自动重签.ps1 -Force              苹果通道体检不过也照跑（默认直接停，省得白等）
 #
 # 这个文件修掉的东西：
@@ -14,8 +14,9 @@
 #      现在走 Scripts/ressign.sh -> ressign-go.sh（xtool dev run --usb）+ chk-after-resign.sh。
 #   3) 以前给 bash 的脚本路径是 Windows 路径，反斜杠被 bash 吃掉，报 No such file or directory。
 #      现在用 /mnt/e/... 的 WSL 路径。
-#   4) 出口（代理）以前写死。现在：-Proxy 参数 > 环境变量 SHIYING_XTL_PROXY > 端口探测。
-#      端口列表可用环境变量 SHIYING_PROXY_PORTS 覆盖（逗号分隔）。
+#   4) 出口（代理）默认直连，由 Clash TUN 在系统层接管。不再自动探测本机代理端口：
+#      探测到 7890 会把 XTL_HTTP_PROXY 指到 HTTP 代理口，登录/设备注册经这个口会 TLS handshake EOF
+#      （报 handshakeFailed (EOF during handshake)）。只有显式 -Proxy 或 SHIYING_XTL_PROXY 才走代理。
 #   5) 苹果开发者服务不可达时（重签必失败），体检阶段就停下并说明，不再白跑一遍安装。
 #
 # 注意：本文件必须存成 UTF-8 带 BOM（或 UTF-16），否则 PowerShell v1.0 按 ANSI 读，中文全乱码。
@@ -30,9 +31,6 @@ $INNER   = "/mnt/e/projects/xcodes/xcode-videos/Scripts/ressign.sh"
 $PMD3    = "/home/ubuntu/.venvs/pmd3/bin/pymobiledevice3"
 $XTL     = "/home/ubuntu/.locl/bin/xtool"
 
-# 探测出口用的端口列表：先看环境变量，再看默认。改这里就等于改默认探测范围。
-$PORTS = "7890,7897,10808,8080,1080,2080"
-if ($env:SHIYING_PROXY_PORTS) { $PORTS = $env:SHIYING_PROXY_PORTS }
 $PXYENV = $env:SHIYING_XTL_PROXY
 
 $WSL = "C:\WINDOWS\system32\wsl.exe"
@@ -116,23 +114,12 @@ if ($Proxy) {
   $PXY = $Proxy -replace "^[a-z0-9]+://", ""
   Write-Output "出口: $PXY（-Proxy 指定）"
 } elseif ($NoProxy) {
-  Write-Output "出口: 不用（-NoProxy）"
+  Write-Output "出口: 不用（直连）"
 } elseif ($PXYENV) {
   $PXY = $PXYENV -replace "^[a-z0-9]+://", ""
   Write-Output "出口: $PXY（SHIYING_XTL_PROXY）"
 } else {
-  foreach ($p in ($PORTS -split ",")) {
-    $pp = $p.Trim()
-    if ($pp -eq "") { continue }
-    $pchk = Invoke-Wsl $picked "timeout 2 bash -c 'echo > /dev/tcp/$gw/$pp' 2>/dev/null && echo YSPXY || echo NOPXY"
-    if ($pchk -match "YSPXY") { $PXY = "${gw}:$pp"; break }
-  }
-  if ($PXY -ne "") {
-    Write-Output "出口: $PXY（自动探测；可用 -Proxy 或 SHIYING_XTL_PROXY 指定）"
-  } else {
-    Write-Output "出口: 没探到可用代理（探过 $PORTS），走直连"
-    Write-Output "  如果代理口变了：.\Scripts\自动重签.ps1 -Proxy <网关>:<新端口>"
-  }
+  Write-Output "出口: 不用（默认直连，Clash TUN 由系统接管；需要代理时加 -Proxy <网关>:<端口>）"
 }
 
 # 别把 $PATH 拼进这个前缀：里面的空格会让 bash 报 unexpected token。ressign.sh 自己会设 PATH。
@@ -198,10 +185,11 @@ if ($apidead -eq 1) {
   Write-Output ""
   Write-Output "这意味着「设备注册 / 取描述文件 / 签名」都做不成，重签不会成功。"
   Write-Output "排查顺序："
-  Write-Output "  1) 出口对不对：换成能出网的口 .\Scripts\自动重签.ps1 -Proxy <网关>:<端口>"
-  Write-Output "  2) 直连是否被挡：api.appstoreconnect.apple.com 现在解析到本地虚拟网卡（198.18.x.x）"
-  Write-Output "  3) 换一台能访问 Apple 开发者服务的机器签，再把 ipa 用 pmd3 装回来"
-  Write-Output ""
+Write-Output "  1) 如果报 handshakeFailed / EOF during handshake：多半是走了代理端口（如 7890）。"
+Write-Output "     本脚本默认直连；确认没传 -Proxy、没设 SHIYING_XTL_PROXY，也看下 WSL 里有没有残留的 http_proxy/https_proxy。"
+Write-Output "  2) 直连是否被挡：api.appstoreconnect.apple.com 现在解析到本地虚拟网卡（198.18.x.x）"
+Write-Output "  3) 换一台能访问 Apple 开发者服务的机器签，再把 ipa 用 pmd3 装回来"
+Write-Output ""
   if (-not $Force) {
     Write-Output "（不跑安装。确认要试就加 -Force）"
     exit 5
@@ -242,6 +230,8 @@ Write-Output "下面是不含空行的最后 20 行："
 foreach ($l in ($out -split "`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 20)) {
   Write-Output $l.Trim()
 }
-Write-Output "常见原因：设备锁屏/拔线、端口转发网关变了、出口不对（设备注册报 X-Apple-I-MD-M 就是这条）、证书需要撤销确认。"
+Write-Output "常见原因：设备锁屏/拔线、端口转发网关变了、证书需要撤销确认；"
+Write-Output "  - 设备注册报 X-Apple-I-MD-M：苹果服务不可达 / 出口不对；"
+Write-Output "  - 设备注册报 handshakeFailed / EOF during handshake：走了代理端口。脚本默认直连，重试即可；别加 -Proxy <网关>:7890。"
 Write-Output "完整日志（WSL 内）：cat /home/ubuntu/dev-run.log"
 exit 1
